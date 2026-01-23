@@ -500,6 +500,7 @@ If issues are found, call set_phase("implementation", "description of issues to 
     def _process_messages(self, task, messages):
         """Process messages from Claude and update task state."""
         print(f"[radiant] Processing {len(messages)} messages")
+        found_tool_call = False
         # Look for tool calls in the messages
         for message in messages:
             print(f"[radiant] Message type: {type(message).__name__}")
@@ -509,6 +510,14 @@ If issues are found, call set_phase("implementation", "description of issues to 
                     if hasattr(block, 'name'):  # ToolUseBlock
                         print(f"[radiant] Found tool use: {block.name}, input: {getattr(block, 'input', 'NO INPUT')}")
                         self._handle_tool_call(task, block.name, getattr(block, 'input', {}))
+                        found_tool_call = True
+                    elif hasattr(block, 'text'):
+                        # Log text responses
+                        text = block.text[:500] if len(block.text) > 500 else block.text
+                        print(f"[radiant] Claude text response: {text}")
+
+        if not found_tool_call:
+            print(f"[radiant] WARNING: No tool call found in response")
 
     def _handle_tool_call(self, task, tool_name: str, args: dict):
         """Handle a tool call and update database."""
