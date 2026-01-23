@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "radiant"
+version = "0.1.0"
+description = "Autonomous task runner using Claude Code SDK"
+requires-python = ">=3.11"
+dependencies = [
+    "claude-agent-sdk",
+    "fastapi",
+    "uvicorn",
+    "sqlalchemy",
+    "textual",
+    "httpx",
+]
+
+[project.scripts]
+radiant = "radiant.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
