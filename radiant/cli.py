@@ -16,6 +16,7 @@ def main():
     server_parser = subparsers.add_parser("server", help="Start the API server with planner")
     server_parser.add_argument("--port", type=int, default=8080)
     server_parser.add_argument("--host", type=str, default="0.0.0.0")
+    server_parser.add_argument("--repo", type=str, default=".", help="Path to the repository to work in")
 
     # TUI
     tui_parser = subparsers.add_parser("tui", help="Start the TUI interface")
@@ -78,6 +79,10 @@ def main():
     base_url = os.environ.get("RADIANT_URL", getattr(args, "url", "http://localhost:8080"))
 
     if args.command == "server":
+        # Set repo path for the API module to pick up
+        repo_path = os.path.abspath(args.repo)
+        os.environ["RADIANT_REPO"] = repo_path
+        print(f"[radiant] Starting server for repo: {repo_path}")
         uvicorn.run("radiant.api:app", host=args.host, port=args.port, reload=False)
 
     elif args.command == "tui":

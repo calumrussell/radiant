@@ -7,8 +7,11 @@ import json
 from .db import Database, TaskStatus
 from .planner import Planner
 
+# Get repo path from environment, default to cwd
+REPO_PATH = os.environ.get("RADIANT_REPO", os.getcwd())
+
 db = Database()
-planner = Planner(db, cwd=os.getcwd())
+planner = Planner(db, cwd=REPO_PATH)
 
 
 @asynccontextmanager
