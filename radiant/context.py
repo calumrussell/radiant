@@ -11,6 +11,7 @@ class ProjectContext:
     def __init__(self):
         self.context: Optional[str] = None
         self.phases: dict[Phase, str] = {}
+        self.worker: Optional[str] = None
 
     @classmethod
     def load(cls, repo_path: str) -> "ProjectContext":
@@ -38,6 +39,16 @@ class ProjectContext:
                 ctx.context = content
             except Exception as e:
                 print(f"Warning: Failed to read {context_path}: {e}")
+
+        # Load worker instructions
+        worker_path = radiant_dir / "worker.md"
+        if worker_path.exists():
+            try:
+                content = worker_path.read_text()
+                print(f"Loaded worker instructions: {worker_path}")
+                ctx.worker = content
+            except Exception as e:
+                print(f"Warning: Failed to read {worker_path}: {e}")
 
         # Load phase-specific files
         phases_dir = radiant_dir / "phases"

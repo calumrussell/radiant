@@ -178,18 +178,29 @@ class Planner:
 
     def _build_worker_prompt(self, task) -> str:
         """Build prompt for a worker subtask - does actual implementation work."""
-        return f"""You are a code implementation worker. Your job is to complete a specific task.
+        prompt = f"""You are a code implementation worker. Your job is to complete a specific task.
 
 TASK: {task.question}
 
 **Instructions:**
 - Complete this specific task using the available tools
 - Do NOT delegate to other workers - you must do the work yourself
+- After making changes, commit your work:
+  ```bash
+  git add -A
+  git commit -m "subtask: <brief description of what you did>"
+  ```
 - When finished, call task_complete with a summary of what you did
 - If you encounter an error you cannot resolve, call task_error
 
 Focus on completing this one task well. Be thorough but efficient.
 """
+        # Append project-specific instructions if available
+        if self.project_context.context:
+            prompt += f"\n\n## Project Context\n{self.project_context.context}"
+        if self.project_context.worker:
+            prompt += f"\n\n## Worker Instructions\n{self.project_context.worker}"
+        return prompt
 
     def _build_planning_prompt(self, task) -> str:
         """Build prompt for planning phase."""
@@ -386,10 +397,34 @@ PLAN:
                         prompt += f"  Error: {st.error}\n"
             prompt += "\n"
 
-        prompt += """Review the work and provide a final summary of what was accomplished.
+        task_id_short = task.id[:8]
 
-If everything looks good, call respond_to_user with a summary of what was accomplished.
-If issues are found, call set_phase("implementation", "description of issues to fix").
+        prompt += f"""**Review Steps:**
+
+1. Check the code changes in `.radiant/worktrees/{task_id_short}` for any issues
+
+2. If issues are found, call set_phase("implementation", "description of issues to fix")
+
+3. If everything looks good, commit, push, and create a PR:
+
+   ```bash
+   cd .radiant/worktrees/{task_id_short}
+   git add -A
+   git commit -m "Complete: {task.question[:50]}"
+   git push -u origin radiant/{task_id_short}
+   gh pr create --title "radiant/{task_id_short}: {task.question[:50]}" --body "## Summary
+
+{task.question}
+
+## Changes
+
+[List the key changes made]
+
+---
+*Created by Radiant*"
+   ```
+
+4. Once the PR is created, call respond_to_user with the PR URL and a summary of what was accomplished.
 """
         return self._append_phase_instructions(prompt, Phase.review)
 
