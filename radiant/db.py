@@ -19,6 +19,8 @@ class Phase(enum.Enum):
     implementation = "implementation"
     testing = "testing"
     review = "review"
+    pr = "pr"
+    finished = "finished"
 
 
 class Task(Base):

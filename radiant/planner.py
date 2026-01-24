@@ -173,6 +173,8 @@ class Planner:
             return self._build_testing_prompt(task)
         elif phase == Phase.review:
             return self._build_review_prompt(task)
+        elif phase == Phase.pr:
+            return self._build_pr_prompt(task)
         else:
             return self._build_planning_prompt(task)
 
@@ -397,21 +399,49 @@ PLAN:
                         prompt += f"  Error: {st.error}\n"
             prompt += "\n"
 
+        prompt += """**Review Checklist:**
+
+1. **Correctness** - Does the implementation match the task requirements and plan?
+
+2. **Completeness** - Did each subtask actually accomplish what it claimed? Check the code to verify.
+
+3. **Files changed** - Were the correct files modified? Are there any missing or unexpected changes?
+
+4. **Code quality** - Does the code follow project conventions? Any obvious bugs or issues?
+
+5. **No duplication** - Does the implementation reuse existing code where appropriate? Is there any dead code or unnecessary duplication?
+
+**After Review:**
+
+- If issues are found, call set_phase("implementation", "description of issues to fix")
+- If everything looks good, call set_phase("pr", "summary of review")
+"""
+        return self._append_phase_instructions(prompt, Phase.review)
+
+    def _build_pr_prompt(self, task) -> str:
+        """Build prompt for PR phase - push branch and create pull request."""
         task_id_short = task.id[:8]
 
-        prompt += f"""**Review Steps:**
+        prompt = f"""You are creating a pull request for the completed work.
 
-1. Check the code changes in `.radiant/worktrees/{task_id_short}` for any issues
+TASK: {task.question}
 
-2. If issues are found, call set_phase("implementation", "description of issues to fix")
+**Steps:**
 
-3. If everything looks good, commit, push, and create a PR:
-
+1. Navigate to the worktree and commit any uncommitted changes:
    ```bash
    cd .radiant/worktrees/{task_id_short}
    git add -A
-   git commit -m "Complete: {task.question[:50]}"
+   git commit -m "Complete: {task.question[:50]}" || true
+   ```
+
+2. Push the branch to remote:
+   ```bash
    git push -u origin radiant/{task_id_short}
+   ```
+
+3. Create a pull request:
+   ```bash
    gh pr create --title "radiant/{task_id_short}: {task.question[:50]}" --body "## Summary
 
 {task.question}
@@ -424,9 +454,9 @@ PLAN:
 *Created by Radiant*"
    ```
 
-4. Once the PR is created, call respond_to_user with the PR URL and a summary of what was accomplished.
+4. Once the PR is created, call set_phase("finished", "PR created: <include PR URL>")
 """
-        return self._append_phase_instructions(prompt, Phase.review)
+        return self._append_phase_instructions(prompt, Phase.pr)
 
     async def _advance_task(self, task):
         """Call Claude to advance the task."""
@@ -436,6 +466,16 @@ PLAN:
 
         if has_running:
             return  # Wait for subtasks to finish
+
+        # Handle finished phase - mark task complete
+        if task.phase == Phase.finished:
+            print(f"[radiant] Task {task.id[:8]} finished")
+            self.db.update_task(
+                task.id,
+                status=TaskStatus.completed,
+                result=task.review_notes or "Task completed",
+            )
+            return
 
         # Handle plan approval in code - check if user approved
         if task.phase == Phase.planning and task.plan:

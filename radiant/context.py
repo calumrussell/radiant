@@ -58,6 +58,7 @@ class ProjectContext:
                 ("implementation.md", Phase.implementation),
                 ("testing.md", Phase.testing),
                 ("review.md", Phase.review),
+                ("pr.md", Phase.pr),
             ]
 
             for filename, phase in phase_files:
