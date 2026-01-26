@@ -6,6 +6,7 @@ import httpx
 import uvicorn
 from .db import Database
 from .tui import start_tui
+from .telegram_bot import start_telegram_bot
 
 
 def main():
@@ -21,6 +22,11 @@ def main():
     # TUI
     tui_parser = subparsers.add_parser("tui", help="Start the TUI interface")
     tui_parser.add_argument("--url", type=str, default="http://localhost:8080")
+
+    # Telegram bot
+    telegram_parser = subparsers.add_parser("telegram", help="Start the Telegram bot interface")
+    telegram_parser.add_argument("--token", type=str, help="Telegram bot token (or set TELEGRAM_BOT_TOKEN env var)")
+    telegram_parser.add_argument("--url", type=str, default="http://localhost:8080")
 
     # Ask (create task)
     ask_parser = subparsers.add_parser("ask", help="Create a new task")
@@ -87,6 +93,13 @@ def main():
 
     elif args.command == "tui":
         start_tui(base_url)
+
+    elif args.command == "telegram":
+        token = args.token or os.environ.get("TELEGRAM_BOT_TOKEN")
+        if not token:
+            print("Error: Telegram bot token required. Set TELEGRAM_BOT_TOKEN env var or use --token")
+            sys.exit(1)
+        start_telegram_bot(token, base_url)
 
     elif args.command == "ask":
         question = " ".join(args.question)
