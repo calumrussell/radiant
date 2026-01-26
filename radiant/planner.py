@@ -305,7 +305,7 @@ You MUST call submit_plan when your plan is ready, or ask_user if you need clari
         return self._append_phase_instructions(prompt, Phase.planning)
 
     def _build_implementation_prompt(self, task) -> str:
-        """Build prompt for implementation phase - only used for fixing failures."""
+        """Build prompt for implementation phase - used for fixing failures or review issues."""
         subtasks = self.db.get_subtasks(task.id)
 
         # Separate subtasks by status
@@ -321,9 +321,28 @@ PLAN:
 {task.plan or 'No plan'}
 
 """
+        # Check if we came back from review - extract the latest review feedback
+        review_feedback = None
+        if task.review_notes:
+            # Parse review_notes to find the most recent review -> implementation transition
+            notes = task.review_notes.split("\n\n")
+            for note in reversed(notes):
+                if "[review -> implementation]" in note:
+                    # Extract the feedback after the transition marker
+                    review_feedback = note.replace("[review -> implementation]", "").strip()
+                    break
+
+        if review_feedback:
+            prompt += f"""**REVIEW FEEDBACK (issues to fix):**
+{review_feedback}
+
+The review phase identified the issues above that need to be fixed. Create new subtasks using delegate_task to address each issue.
+
+"""
+
         # Show failed subtasks
         if failed_subtasks:
-            prompt += "FAILED SUBTASKS (need fixing):\n"
+            prompt += "**FAILED SUBTASKS (need fixing):**\n"
             for st in failed_subtasks:
                 prompt += f"- {st.question}\n"
                 if st.error:
@@ -333,14 +352,24 @@ PLAN:
         # Show completed subtasks
         successful_subtasks = [st for st in completed_subtasks if not st.error]
         if successful_subtasks:
-            prompt += "COMPLETED WORK:\n"
+            prompt += "**COMPLETED WORK:**\n"
             for st in successful_subtasks:
                 prompt += f"- {st.question}\n"
                 if st.result:
                     prompt += f"  Result: {st.result[:500]}\n"
             prompt += "\n"
 
-        prompt += """Review the failures above and create new subtasks to fix the issues using delegate_task.
+        if review_feedback:
+            prompt += """**Instructions:**
+1. Read the review feedback above carefully
+2. Create new subtasks using delegate_task to fix each identified issue
+3. Each subtask should address a specific problem from the review
+4. When all fix subtasks are created, call set_phase("testing", "summary of fixes")
+
+Do NOT skip creating subtasks - the issues identified in the review MUST be fixed.
+"""
+        else:
+            prompt += """Review the failures above and create new subtasks to fix the issues using delegate_task.
 
 When fixes are complete, call set_phase("testing", "summary of fixes").
 """
@@ -659,6 +688,10 @@ TASK: {task.question}
             print(f"[radiant] Task {task.id[:8]} completed")
 
         elif short_name == "task_complete":
+            # Only allow on subtasks, not root tasks
+            if not task.parent_id:
+                print(f"[radiant] WARNING: task_complete called on root task {task.id[:8]}, ignoring. Use set_phase or respond_to_user instead.")
+                return
             summary = args.get("summary", "")
             details = args.get("details", "")
             result = summary
@@ -671,6 +704,10 @@ TASK: {task.question}
             )
 
         elif short_name == "task_error":
+            # Only allow on subtasks, not root tasks
+            if not task.parent_id:
+                print(f"[radiant] WARNING: task_error called on root task {task.id[:8]}, ignoring. Use set_phase or respond_to_user instead.")
+                return
             error = args.get("error", "")
             reason = args.get("reason", "")
             self.db.update_task(
