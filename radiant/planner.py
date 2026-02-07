@@ -1,4 +1,5 @@
 import asyncio
+import os
 import threading
 import time
 from claude_agent_sdk import (
@@ -9,6 +10,7 @@ from claude_agent_sdk import (
 )
 from .db import Database, TaskStatus, Phase
 from .context import ProjectContext
+from .providers import get_planner_provider, get_worker_provider, ClaudeSDKProvider
 
 
 # Define MCP tools for task management
@@ -89,7 +91,7 @@ class Planner:
         # Load project context from .radiant/ directory
         self.project_context = ProjectContext.load(cwd)
 
-        # Create MCP server with our tools
+        # Create MCP server with our tools (used by Claude SDK provider)
         self.mcp_server = create_sdk_mcp_server(
             name="radiant",
             version="0.1.0",
@@ -103,6 +105,12 @@ class Planner:
                 task_error,
             ],
         )
+
+        # Get the provider type for logging
+        provider_type = os.environ.get("RADIANT_PROVIDER", "claude")
+        planner_model = os.environ.get("RADIANT_PLANNER_MODEL", "default")
+        worker_model = os.environ.get("RADIANT_WORKER_MODEL", "default")
+        print(f"[radiant] Provider: {provider_type}, Planner model: {planner_model}, Worker model: {worker_model}")
 
     def start(self):
         """Start the planner loop in a background thread."""
@@ -569,34 +577,15 @@ TASK: {task.question}
         self._current_task_id = task.id
         prompt = self._build_prompt(task)
 
-        from claude_agent_sdk import ClaudeSDKClient
+        # Get the appropriate provider based on whether this is a worker task
+        is_worker = bool(task.parent_id)
+        if is_worker:
+            provider = get_worker_provider(mcp_server=self.mcp_server)
+        else:
+            provider = get_planner_provider(mcp_server=self.mcp_server)
 
-        options = ClaudeAgentOptions(
-            mcp_servers={"radiant": self.mcp_server},
-            # Use Claude Code's default tools plus our custom MCP tools
-            tools={"type": "preset", "preset": "claude_code"},
-            allowed_tools=[
-                # Our custom task management tools
-                "mcp__radiant__submit_plan",
-                "mcp__radiant__delegate_task",
-                "mcp__radiant__set_phase",
-                "mcp__radiant__ask_user",
-                "mcp__radiant__respond_to_user",
-                "mcp__radiant__task_complete",
-                "mcp__radiant__task_error",
-                # Standard Claude Code tools
-                "Read", "Write", "Edit", "Bash", "Glob", "Grep",
-            ],
-            permission_mode="bypassPermissions",
-            cwd=self.cwd,
-        )
-
-        # Run Claude with our MCP tools using ClaudeSDKClient
-        messages = []
-        async with ClaudeSDKClient(options=options) as client:
-            await client.query(prompt)
-            async for message in client.receive_response():
-                messages.append(message)
+        # Query the LLM provider
+        messages = await provider.query(prompt=prompt, tools=[], cwd=self.cwd)
 
         # Process tool calls from the result
         self._process_messages(task, messages)

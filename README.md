@@ -143,6 +143,45 @@ Custom tools provided to Claude via in-process MCP server:
 | `task_complete` | Mark subtask as complete | Sets `status=completed`, `result` |
 | `task_error` | Mark subtask as failed | Sets `status=completed`, `error`, `result` |
 
+## Environment Variables
+
+Radiant supports multiple LLM providers and allows configuring different models for planner and worker agents.
+
+### Provider Configuration
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `RADIANT_PROVIDER` | LLM provider to use: `claude` or `openrouter` | `claude` |
+| `RADIANT_PLANNER_MODEL` | Model for the planner agent | Provider default |
+| `RADIANT_WORKER_MODEL` | Model for worker agents | Provider default |
+
+### OpenRouter Configuration
+
+When using `RADIANT_PROVIDER=openrouter`:
+
+| Variable | Description | Required |
+|----------|-------------|----------|
+| `OPENROUTER_API_KEY` | Your OpenRouter API key | Yes |
+| `OPENROUTER_MODEL` | Default model if planner/worker models not set | No (defaults to `anthropic/claude-sonnet-4`) |
+
+### Example: Using OpenRouter with different models
+
+```bash
+export RADIANT_PROVIDER=openrouter
+export OPENROUTER_API_KEY=sk-or-...
+export RADIANT_PLANNER_MODEL=anthropic/claude-sonnet-4
+export RADIANT_WORKER_MODEL=anthropic/claude-3.5-haiku
+radiant server --repo /path/to/repo
+```
+
+### Example: Using Claude SDK with different models
+
+```bash
+export RADIANT_PLANNER_MODEL=claude-opus-4-5-20250514
+export RADIANT_WORKER_MODEL=claude-sonnet-4-20250514
+radiant server --repo /path/to/repo
+```
+
 ## Usage
 
 ### Start the server
